@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>起きている時間トラッカー</title>
+<meta name="claude:search" content="覚醒時間と睡眠時間、食事、水分、猫のごはんをワンタップで記録するタイムライン型の生活記録アプリ。時計の時間(24時間)表示と、起きてからの時間表示を切り替えて、社会的な時間帯のどこで寝ているかを一目で確認できる。睡眠ログ、生活リズムトラッカーに近い。">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#4a56a6">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="起きている時間">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f5f1;--fg:#222;--mut:#777;--card:#fff;--line:#ddd;--btn:#eceae3;
+--k0:#2b3358;--k1:#f7d9a0;--k2:#8fd0f0;--k3:#e0896b;
+--awake:#f0b43c;--sleep:#4a56a6;--half:#9fb2ee;--meal:#e4572e;--water:#1f8fe0;--cat:#a64ac9;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15161a;--fg:#e8e8e8;--mut:#999;--card:#1f2127;--line:#383b44;--btn:#2b2e37;--k1:#b9975a;--k2:#4f8fae;--k3:#b4604a;--sleep:#6573d0}}
+:root[data-theme="dark"]{--bg:#15161a;--fg:#e8e8e8;--mut:#999;--card:#1f2127;--line:#383b44;--btn:#2b2e37;--k1:#b9975a;--k2:#4f8fae;--k3:#b4604a;--sleep:#6573d0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;padding-bottom:190px}
+main{max-width:860px;margin:0 auto;padding:12px}
+h1{font-size:17px;margin:0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:var(--card);color:var(--fg);padding:6px 12px;font:inherit;font-size:13px}
+.seg button.on{background:var(--fg);color:var(--bg)}
+#status{margin:8px 0;font-size:14px;color:var(--mut)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:11px;color:var(--mut);margin:6px 0 10px}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:4px;vertical-align:-1px}
+.legend .dt::before{border-radius:50%}
+.row{background:var(--card);border-radius:10px;padding:8px 10px 6px;margin-bottom:8px;border:1px solid var(--line)}
+.lab{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-bottom:2px}
+.lab b{color:var(--fg)}
+.tl{position:relative}
+.lane{position:relative;height:16px}
+.bar{position:relative;height:20px;border-radius:4px;overflow:hidden;background:var(--line);margin-bottom:3px}
+.bar.thin{height:9px;opacity:.9}
+.bar i{position:absolute;top:0;bottom:0}
+.k0{background:var(--k0)}.k1{background:var(--k1)}.k2{background:var(--k2)}.k3{background:var(--k3)}
+.awake{background:var(--awake)}.sleep{background:var(--sleep)}.half{background:var(--half)}
+.bar.tall{height:26px}
+.grid{position:absolute;top:0;bottom:0;width:1px;background:rgba(0,0,0,.25)}
+.axis{position:relative;height:13px;font-size:9px;color:var(--mut)}
+.axis span{position:absolute;transform:translateX(-50%)}
+.now{position:absolute;top:0;bottom:0;width:2px;background:#e11;z-index:3;pointer-events:none}
+.dot{position:absolute;top:50%;transform:translate(-50%,-50%);border-radius:50%;border:1.5px solid var(--card);z-index:2}
+.dot.mA{width:15px;height:15px;background:var(--meal)}
+.dot.mB{width:11px;height:11px;background:var(--meal)}
+.dot.mC{width:7px;height:7px;background:var(--meal)}
+.dot.water{width:9px;height:9px;background:var(--water)}
+.dot.cat{width:11px;height:11px;background:var(--cat)}
+.dot.half{width:9px;height:9px;border-radius:2px;background:var(--half);transform:translate(-50%,-50%) rotate(45deg);border-color:var(--sleep)}
+.small .dot{transform:translate(-50%,-50%) scale(.7)}
+.dots-on-bar{position:absolute;left:0;right:0;top:0;bottom:0}
+#panel{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));z-index:10}
+#panel .in{max-width:860px;margin:0 auto}
+.btns{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.btns button{border:0;border-radius:10px;background:var(--btn);color:var(--fg);font:inherit;font-size:14px;padding:12px 2px;cursor:pointer}
+.btns button:active{transform:scale(.96)}
+.btns .w{background:var(--awake);color:#222}.btns .s{background:var(--sleep);color:#fff}.btns .h{background:var(--half);color:#222}
+.btns .m{border-bottom:3px solid var(--meal)}.btns .q{border-bottom:3px solid var(--water)}.btns .c{border-bottom:3px solid var(--cat)}
+.foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--mut);margin-top:6px;gap:8px}
+.foot input{font:inherit;font-size:12px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:2px 4px}
+#msg button{border:0;background:none;color:var(--water);font:inherit;text-decoration:underline}
+details{margin-top:14px;font-size:13px}
+.li{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line)}
+.li button{border:0;background:none;color:var(--mut)}
+.tool{border:1px solid var(--line);background:var(--btn);color:var(--fg);border-radius:8px;padding:7px 12px;font:inherit;font-size:13px}
+.empty{color:var(--mut);padding:20px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+ <div class="top">
+  <h1>起きている時間トラッカー</h1>
+  <div style="display:flex;gap:6px;flex-wrap:wrap">
+   <div class="seg" id="modeSeg"><button data-m="clock" class="on">Clock time</button><button data-m="awake">Awake time</button></div>
+   <div class="seg" id="fitSeg" hidden><button data-f="0" class="on">固定幅</button><button data-f="1">ぴったり</button></div>
+  </div>
+ </div>
+ <div id="status"></div>
+ <div class="legend">
+  <span style="--c:var(--k0)">深夜 0–5</span><span style="--c:var(--k1)">朝 5–11</span><span style="--c:var(--k2)">昼 11–17</span><span style="--c:var(--k3)">夜 17–24</span>
+  <span style="--c:var(--awake)">覚醒</span><span style="--c:var(--sleep)">睡眠</span><span style="--c:var(--half)">半起床</span>
+  <span class="dt" style="--c:var(--meal)">食事(大A/中B/小C)</span><span class="dt" style="--c:var(--water)">水分</span><span class="dt" style="--c:var(--cat)">猫ごはん</span>
+ </div>
+ <div id="rows"></div>
+ <details><summary>記録一覧（削除できます）</summary><div style="display:flex;gap:8px;margin:8px 0"><button class="tool" id="exp">CSV書き出し</button><button class="tool" id="imp">CSV読み込み</button><input type="file" id="file" accept=".csv,text/csv" hidden></div><div id="io" style="color:var(--mut);font-size:12px;margin-bottom:6px"></div><div id="list"></div></details>
+</main>
+<div id="panel"><div class="in">
+ <div class="btns">
+  <button class="w" data-t="wake">☀️ 起床</button><button class="h" data-t="half">🌗 半起床</button><button class="s" data-t="sleep">🌙 入眠</button><button class="q" data-t="water">💧 水分</button>
+  <button class="m" data-t="mA">🍚 食事 A</button><button class="m" data-t="mB">🍚 食事 B</button><button class="m" data-t="mC">🍚 食事 C</button><button class="c" data-t="cat">🐱 猫ごはん</button>
+ </div>
+ <div class="foot"><span id="msg">ボタンを押すと今の時刻で記録</span><label>時刻指定 <input type="datetime-local" id="when"></label></div>
+</div></div>
+<script>
+const K='awake-clock-events-v1',H=3600000,NAMES={wake:'起床',sleep:'入眠',half:'半起床',mA:'食事A',mB:'食事B',mC:'食事C',water:'水分',cat:'猫ごはん'};
+const STATE=['wake','sleep','half'],KIND={wake:'awake',sleep:'sleep',half:'half'};
+let ev=[],mode='clock',fit=false,last=null;
+try{ev=JSON.parse(localStorage.getItem(K)||'[]')}catch(e){}
+const $=s=>document.querySelector(s),p=n=>String(n).padStart(2,'0');
+const hm=t=>{const d=new Date(t);return p(d.getHours())+':'+p(d.getMinutes())};
+const md=t=>{const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+'('+'日月火水木金土'[d.getDay()]+')'};
+const dur=ms=>{const m=Math.max(0,Math.round(ms/60000));return Math.floor(m/60)+'時間'+p(m%60)+'分'};
+function save(){try{localStorage.setItem(K,JSON.stringify(ev))}catch(e){}}
+function add(type){
+ let t=Date.now();const w=$('#when').value;
+ if(w){const x=new Date(w).getTime();if(!isNaN(x))t=x}
+ $('#when').value='';
+ const e={id:t+'-'+Math.random().toString(36).slice(2,6),type,t};
+ ev.push(e);ev.sort((a,b)=>a.t-b.t);save();last=e.id;
+ $('#msg').innerHTML=NAMES[type]+' '+hm(t)+' を記録 <button id="undo">取り消し</button>';
+ $('#undo').onclick=()=>{del(e.id);$('#msg').textContent='取り消しました'};
+ render();
+}
+function del(id){ev=ev.filter(e=>e.id!==id);save();render()}
+function tod(a,b){
+ const B=[0,5,11,17,24],out=[];let cur=a;
+ while(cur<b){
+  const d=new Date(cur),h=d.getHours()+d.getMinutes()/60+d.getSeconds()/3600;
+  let i=0;while(i<3&&h>=B[i+1])i++;
+  let nx=new Date(d.getFullYear(),d.getMonth(),d.getDate(),B[i+1]).getTime();
+  if(nx<=cur)nx=cur+H;
+  out.push({s:cur,e:Math.min(nx,b),k:i});cur=nx;
+ }
+ return out;
+}
+const segs=(list,a,b,cls)=>list.map(s=>`<i class="${cls(s)}" style="left:${(s.s-a)/(b-a)*100}%;width:${Math.max(0,(s.e-s.s)/(b-a)*100)}%"></i>`).join('');
+const dots=(es,a,b)=>es.filter(e=>!['wake','sleep'].includes(e.type)).map(e=>`<span class="dot ${e.type}" title="${NAMES[e.type]} ${hm(e.t)}" style="left:${(e.t-a)/(b-a)*100}%"></span>`).join('');
+function stateSegs(now){
+ const st=ev.filter(e=>STATE.includes(e.type));
+ return st.map((e,i)=>({s:e.t,e:i+1<st.length?st[i+1].t:Math.max(now,e.t),k:KIND[e.type]}));
+}
+function status(now){
+ const st=ev.filter(e=>STATE.includes(e.type));
+ if(!st.length){$('#status').textContent='まだ記録がありません。起床か入眠を押して始めましょう。';return}
+ const l=st[st.length-1],ms=now-l.t,txt={wake:'起きて',sleep:'寝て',half:'半起床で'}[l.type];
+ $('#status').innerHTML=`現在: <b style="color:var(--fg)">${txt} ${dur(ms)}</b>（${hm(l.t)}〜）`;
+}
+function clockRows(now){
+ const ss=stateSegs(now),first=ev.length?ev[0].t:now;
+ const today=new Date(now),t0=new Date(today.getFullYear(),today.getMonth(),today.getDate()).getTime();
+ let n=Math.round((t0-new Date(new Date(first).getFullYear(),new Date(first).getMonth(),new Date(first).getDate()).getTime())/86400000)+1;
+ n=Math.min(30,Math.max(3,n));
+ let h='';
+ for(let i=0;i<n;i++){
+  const d=new Date(today.getFullYear(),today.getMonth(),today.getDate()-i),a=d.getTime(),b=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();
+  const es=ev.filter(e=>e.t>=a&&e.t<b);
+  const clipped=ss.map(s=>({s:Math.max(s.s,a),e:Math.min(s.e,b),k:s.k})).filter(s=>s.e>s.s);
+  const sleepMs=clipped.filter(s=>s.k==='sleep').reduce((x,s)=>x+s.e-s.s,0);
+  const nowL=(now>=a&&now<b)?`<div class="now" style="left:${(now-a)/(b-a)*100}%"></div>`:'';
+  h+=`<div class="row"><div class="lab"><b>${md(a)}${i===0?' 今日':''}</b><span>睡眠 ${dur(sleepMs)}</span></div><div class="tl">
+  <div class="lane">${dots(es,a,b)}</div>
+  <div class="bar">${segs(tod(a,b),a,b,s=>'k'+s.k)}</div>
+  <div class="bar">${segs(clipped,a,b,s=>s.k)}</div>${nowL}
+  <div class="axis">${[0,6,12,18,24].map(x=>`<span style="left:${x/24*100}%">${x}</span>`).join('')}</div></div></div>`;
+ }
+ return h;
+}
+function awakeRows(now){
+ const per=[];let cur=null;
+ for(const e of ev){
+  if(e.type==='wake'&&!cur)cur={s:e.t};
+  else if(e.type==='sleep'&&cur){cur.e=e.t;per.push(cur);cur=null}
+ }
+ if(cur){cur.e=Math.max(now,cur.s);cur.live=true;per.push(cur)}
+ if(!per.length)return '';
+ const maxH=Math.max(...per.map(x=>(x.e-x.s)/H)),fixedH=Math.max(20,Math.ceil(maxH));
+ let h='';
+ for(const x of per.slice().reverse()){
+  const span=fit?Math.max(H,x.e-x.s):fixedH*H,a=x.s,b=x.s+span;
+  const es=ev.filter(e=>e.t>=x.s&&e.t<=x.e);
+  const step=span/H>16?2:1,ticks=[];
+  for(let i=0;i*step*H<=span;i++)ticks.push(i*step);
+  const grid=ticks.map(i=>`<div class="grid" style="left:${i*H/span*100}%"></div>`).join('');
+  const hl=ticks.map(i=>`<span style="left:${i*H/span*100}%">${i}h</span>`).join('');
+  const sd=new Date(a),off=(Math.ceil((sd.getHours()+sd.getMinutes()/60)/3)*3-(sd.getHours()+sd.getMinutes()/60))*H;
+  const cl=[];for(let t=a+off,j=0;t<=b&&j<40;t+=3*H,j++)cl.push(`<span style="left:${(t-a)/span*100}%">${new Date(t).getHours()}時</span>`);
+  const nowL=x.live?`<div class="now" style="left:${(now-a)/span*100}%"></div>`:'';
+  h+=`<div class="row"><div class="lab"><b>${md(x.s)} ${hm(x.s)} 〜 ${x.live?'いま':hm(x.e)}</b><span>${dur(x.e-x.s)}</span></div><div class="tl">
+  <div class="lane">${dots(es,a,b)}</div>
+  <div class="bar tall"><i class="awake" style="left:0;width:${(x.e-x.s)/span*100}%"></i>${grid}</div>
+  <div class="axis">${hl}</div>
+  <div class="bar thin">${segs(tod(a,b),a,b,s=>'k'+s.k)}<div class="dots-on-bar small">${dots(es,a,b)}</div></div>
+  <div class="axis">${cl.join('')}</div>${nowL}</div></div>`;
+ }
+ return h;
+}
+function render(){
+ const now=Date.now();status(now);
+ $('#fitSeg').hidden=mode!=='awake';
+ const h=mode==='clock'?clockRows(now):awakeRows(now);
+ $('#rows').innerHTML=h||'<div class="empty">起床ボタンを押すと、起きている時間の行がここに出ます。</div>';
+ $('#list').innerHTML=ev.slice().reverse().slice(0,60).map(e=>`<div class="li"><span>${md(e.t)} ${hm(e.t)}　${NAMES[e.type]}</span><button data-d="${e.id}">✕</button></div>`).join('')||'<div class="empty">記録なし</div>';
+}
+document.querySelectorAll('#panel [data-t]').forEach(b=>b.onclick=()=>add(b.dataset.t));
+$('#list').onclick=e=>{const d=e.target.dataset.d;if(d)del(d)};
+$('#modeSeg').onclick=e=>{const m=e.target.dataset.m;if(!m)return;mode=m;[...$('#modeSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.m===m));render()};
+$('#fitSeg').onclick=e=>{const f=e.target.dataset.f;if(f===undefined)return;fit=f==='1';[...$('#fitSeg').children].forEach(b=>b.classList.toggle('on',b.dataset.f===f));render()};
+$('#exp').onclick=()=>{
+ const rows=['type,datetime_iso,datetime_local,label'].concat(ev.map(e=>{const d=new Date(e.t);return [e.type,d.toISOString(),d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+hm(e.t),NAMES[e.type]].join(',')}));
+ const d=new Date(),name='awake-log-'+d.getFullYear()+p(d.getMonth()+1)+p(d.getDate())+'.csv';
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\n')],{type:'text/csv'}));a.download=name;document.body.appendChild(a);a.click();a.remove();
+ $('#io').textContent=ev.length+'件を書き出しました（'+name+'）';
+};
+$('#imp').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ const lines=(await f.text()).replace(/^\ufeff/,'').split(/\r?\n/).slice(1);
+ const have=new Set(ev.map(x=>x.type+'|'+x.t));let n=0,skip=0;
+ for(const l of lines){if(!l.trim())continue;const c=l.split(',');const type=(c[0]||'').trim(),t=Date.parse((c[1]||'').trim());
+  if(!NAMES[type]||isNaN(t)){skip++;continue}
+  if(have.has(type+'|'+t))continue;have.add(type+'|'+t);ev.push({id:t+'-'+Math.random().toString(36).slice(2,6),type,t});n++}
+ ev.sort((a,b)=>a.t-b.t);save();render();e.target.value='';
+ $('#io').textContent=n+'件を追加しました'+(skip?'（読めない行 '+skip+' 件）':'');
+};
+if('serviceWorker' in navigator&&location.protocol==='https:'){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+render();setInterval(render,30000);
+</script>
+</body>
+</html>
